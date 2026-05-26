@@ -1,25 +1,45 @@
-# 초로미 야영지 - GitHub Pages Idle Game
+# 달토끼 방치단
 
-정적 파일만으로 돌아가는 작은 방치형 웹 게임입니다.
+GitHub Pages에 그대로 올릴 수 있는 순수 HTML/CSS/JS 방치형 RPG 프로토타입입니다.
 
-## 실행
+## 핵심 기능
 
-1. 이 폴더의 파일을 GitHub 저장소에 올립니다.
-2. Repository Settings > Pages에서 Branch를 `main` / root로 설정합니다.
-3. 배포된 Pages URL로 접속합니다.
-
-## 파일
-
-- `index.html`: 화면 구조
-- `style.css`: UI 스타일
-- `game.js`: 게임 로직, 저장, 오프라인 보상
-
-## 기능
-
-- 나무/돌/식량 직접 채집
-- 일꾼 자동 생산
-- 건물 강화
-- 업그레이드
-- 탐사 보상
+- 자동 전투
+- 수동 공격
+- 3종 액티브 스킬
+- 스킬 자동 사용
+- 스테이지 진행과 10스테이지마다 보스
+- 골드 성장 업그레이드
+- 월석 장비 소환
+- 장비 등급/레벨 시스템
+- 임무 보상
 - localStorage 자동 저장
 - 오프라인 보상
+- 세이브 내보내기/가져오기
+
+## 실행 방법
+
+로컬에서는 `index.html`을 브라우저로 열면 됩니다.
+
+GitHub Pages 배포:
+
+1. 새 GitHub 저장소 생성
+2. 이 폴더의 `index.html`, `style.css`, `game.js`, `README.md` 업로드
+3. Repository `Settings` → `Pages`
+4. Branch를 `main`, 폴더를 `/root`로 선택
+5. 배포 URL 접속
+
+## 수정하기 좋은 곳
+
+- `game.js`
+  - `growthUpgrades`: 성장 업그레이드
+  - `skillMeta`: 스킬 목록
+  - `zones`: 구역/일반 몬스터
+  - `bosses`: 보스 목록
+  - `grades`: 장비 등급 확률
+  - `rewardFor()`: 보상 공식
+  - `createEnemy()`: 몬스터 HP/공격력 공식
+
+## 참고
+
+특정 상용 게임의 리소스, 캐릭터, 이름을 사용하지 않고 “자동전투 방치 RPG” 감각만 참고한 오리지널 프로토타입입니다.
