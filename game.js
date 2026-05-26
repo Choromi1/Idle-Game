@@ -1,5 +1,5 @@
 (() => {
-  const SAVE_KEY = "moon-bunny-visual-save-v1";
+  const SAVE_KEY = "moon-bunny-balanced-save-v2";
   const MAX_OFFLINE_MS = 1000 * 60 * 60 * 12;
 
   const $ = (selector) => document.querySelector(selector);
@@ -32,18 +32,18 @@
   const ZONES = ["달빛 초원", "은하 숲", "운석 협곡", "별무리 사원", "월식 왕좌"];
 
   const UPGRADE_DEFS = [
-    { key: "atk", name: "달검 수련", desc: "기본 공격력이 증가한다.", base: 24, scale: 1.28, icon: "⚔️" },
-    { key: "hp", name: "토끼 맷집", desc: "최대 체력이 증가한다.", base: 18, scale: 1.24, icon: "🛡️" },
-    { key: "crit", name: "별빛 집중", desc: "치명타 확률과 피해가 증가한다.", base: 70, scale: 1.34, icon: "✨" },
-    { key: "speed", name: "초승달 발놀림", desc: "기본 공격 속도가 빨라진다.", base: 55, scale: 1.31, icon: "🐇" },
-    { key: "gold", name: "행운의 당근", desc: "몬스터 처치 골드가 증가한다.", base: 42, scale: 1.30, icon: "🥕" },
-    { key: "regen", name: "달샘 회복", desc: "전투 중 체력이 천천히 회복된다.", base: 60, scale: 1.29, icon: "💧" },
+    { key: "atk", name: "달검 수련", desc: "기본 공격력이 증가한다.", base: 16, scale: 1.18, icon: "⚔️" },
+    { key: "hp", name: "토끼 맷집", desc: "최대 체력이 증가한다.", base: 14, scale: 1.17, icon: "🛡️" },
+    { key: "crit", name: "별빛 집중", desc: "치명타 확률과 피해가 증가한다.", base: 42, scale: 1.22, icon: "✨" },
+    { key: "speed", name: "초승달 발놀림", desc: "기본 공격 속도가 빨라진다.", base: 36, scale: 1.20, icon: "🐇" },
+    { key: "gold", name: "행운의 당근", desc: "몬스터 처치 골드가 증가한다.", base: 28, scale: 1.20, icon: "🥕" },
+    { key: "regen", name: "달샘 회복", desc: "전투 중 체력이 천천히 회복된다.", base: 34, scale: 1.19, icon: "💧" },
   ];
 
   const SKILL_DEFS = [
-    { key: "slash", name: "초승달 베기", icon: "🌙", desc: "강한 단일 피해를 준다.", cd: 5.5, base: 3.8, costBase: 80, costScale: 1.44 },
-    { key: "meteor", name: "별비 낙하", icon: "☄️", desc: "운석을 불러 큰 피해를 준다.", cd: 10, base: 7.5, costBase: 180, costScale: 1.52 },
-    { key: "blessing", name: "달의 축복", icon: "💫", desc: "체력을 회복하고 다음 공격을 강화한다.", cd: 14, base: 2.6, costBase: 240, costScale: 1.58 },
+    { key: "slash", name: "초승달 베기", icon: "🌙", desc: "강한 단일 피해를 준다.", cd: 4.8, base: 4.4, costBase: 45, costScale: 1.28 },
+    { key: "meteor", name: "별비 낙하", icon: "☄️", desc: "운석을 불러 큰 피해를 준다.", cd: 8.8, base: 8.5, costBase: 95, costScale: 1.32 },
+    { key: "blessing", name: "달의 축복", icon: "💫", desc: "체력을 회복하고 다음 공격을 강화한다.", cd: 12, base: 2.8, costBase: 120, costScale: 1.34 },
   ];
 
   const GEAR_SLOTS = [
@@ -61,15 +61,15 @@
   ];
 
   const QUEST_DEFS = [
-    { key: "kill", name: "몬스터 사냥", desc: "몬스터를 처치한다.", goal: 80, rewardGold: 600, rewardMoon: 30 },
-    { key: "stage", name: "스테이지 돌파", desc: "높은 스테이지에 도달한다.", goal: 25, rewardGold: 1000, rewardMoon: 80 },
-    { key: "summon", name: "장비 연구", desc: "장비를 소환한다.", goal: 20, rewardGold: 400, rewardMoon: 120 },
-    { key: "boss", name: "보스 토벌", desc: "보스를 처치한다.", goal: 5, rewardGold: 1500, rewardMoon: 160 },
+    { key: "kill", name: "몬스터 사냥", desc: "몬스터를 처치한다.", goal: 25, rewardGold: 700, rewardMoon: 45 },
+    { key: "stage", name: "스테이지 돌파", desc: "높은 스테이지에 도달한다.", goal: 10, rewardGold: 850, rewardMoon: 100 },
+    { key: "summon", name: "장비 연구", desc: "장비를 소환한다.", goal: 10, rewardGold: 600, rewardMoon: 160 },
+    { key: "boss", name: "보스 토벌", desc: "보스를 처치한다.", goal: 2, rewardGold: 1600, rewardMoon: 220 },
   ];
 
   const defaultState = () => ({
-    gold: 120,
-    moon: 120,
+    gold: 360,
+    moon: 220,
     level: 1,
     exp: 0,
     stage: 1,
@@ -177,13 +177,13 @@
     const weapon = gearMultiplier("weapon");
     const cloak = gearMultiplier("cloak");
     const relic = gearMultiplier("relic");
-    const atk = Math.floor((11 + state.level * 2.6 + state.upgrades.atk * 4.2) * (1 + weapon * 0.12 + relic * 0.035));
-    const maxHp = Math.floor((95 + state.level * 18 + state.upgrades.hp * 32) * (1 + cloak * 0.14 + relic * 0.035));
+    const atk = Math.floor((14 + state.level * 3.2 + state.upgrades.atk * 4.8) * (1 + weapon * 0.14 + relic * 0.045));
+    const maxHp = Math.floor((130 + state.level * 23 + state.upgrades.hp * 38) * (1 + cloak * 0.15 + relic * 0.045));
     const critChance = clamp(0.05 + state.upgrades.crit * 0.006 + relic * 0.002, 0.05, 0.55);
     const critDamage = 1.8 + state.upgrades.crit * 0.018 + weapon * 0.03;
-    const attacksPerSecond = clamp(0.62 + state.upgrades.speed * 0.014, 0.62, 2.25);
-    const goldBonus = state.upgrades.gold * 0.045 + relic * 0.025;
-    const regen = 0.7 + state.upgrades.regen * 1.25 + cloak * 0.22;
+    const attacksPerSecond = clamp(0.82 + state.upgrades.speed * 0.018, 0.82, 2.45);
+    const goldBonus = state.upgrades.gold * 0.055 + relic * 0.03;
+    const regen = 1.8 + state.upgrades.regen * 1.7 + cloak * 0.3;
     const power = Math.floor(atk * (1 + critChance * critDamage) * attacksPerSecond + maxHp * 0.32 + relic * 18);
     return { atk, maxHp, critChance, critDamage, attacksPerSecond, goldBonus, regen, power };
   }
@@ -193,8 +193,8 @@
     const pool = isBoss ? BOSSES : ENEMIES;
     const data = isBoss ? pool[Math.floor(stage / 10 - 1) % pool.length] : pool[(stage - 1) % pool.length];
     const zone = ZONES[Math.floor((stage - 1) / 20) % ZONES.length];
-    const hp = Math.floor(54 * Math.pow(1.19, stage - 1) * (isBoss ? 7.2 : 1));
-    const atk = Math.floor(5.5 * Math.pow(1.13, stage - 1) * (isBoss ? 2.45 : 1));
+    const hp = Math.floor(46 * Math.pow(1.145, stage - 1) * (isBoss ? 5.4 : 1));
+    const atk = Math.floor(4.2 * Math.pow(1.105, stage - 1) * (isBoss ? 2.05 : 1));
     return { ...data, stage, zone, isBoss, maxHp: hp, atk };
   }
 
@@ -203,7 +203,7 @@
     state.stage = nextStage;
     state.bestStage = Math.max(state.bestStage, state.stage);
     state.enemyHp = enemy.maxHp;
-    state.bossTime = enemy.isBoss ? 30 : 0;
+    state.bossTime = enemy.isBoss ? 42 : 0;
     updateEnemyVisual();
   }
 
@@ -297,7 +297,8 @@
     const interval = enemy.isBoss ? 1.35 : 1.8;
     if (state.enemyAttackTimer < interval) return;
     state.enemyAttackTimer = 0;
-    const incoming = Math.max(1, Math.floor(enemy.atk * (0.8 + Math.random() * 0.35)));
+    const earlyShield = state.bestStage <= 20 ? 0.72 : state.bestStage <= 35 ? 0.86 : 1;
+    const incoming = Math.max(1, Math.floor(enemy.atk * earlyShield * (0.8 + Math.random() * 0.35)));
     state.heroHp -= incoming;
     addDamageNumber(`-${fmt(incoming)}`, 28, 40, "");
     animateClass(els.heroBox, "hit", 200);
@@ -310,16 +311,16 @@
 
   function killEnemy() {
     const s = stats();
-    const gold = Math.floor((20 + enemy.stage * 8 + Math.pow(enemy.stage, 1.35)) * (enemy.isBoss ? 5 : 1) * (1 + s.goldBonus));
-    const exp = Math.floor((12 + enemy.stage * 2.5) * (enemy.isBoss ? 4.5 : 1));
-    const moon = enemy.isBoss ? 35 + Math.floor(enemy.stage * 1.8) : (Math.random() < 0.08 ? 3 : 0);
+    const gold = Math.floor((32 + enemy.stage * 10 + Math.pow(enemy.stage, 1.28)) * (enemy.isBoss ? 6.5 : 1) * (1 + s.goldBonus));
+    const exp = Math.floor((16 + enemy.stage * 3.2) * (enemy.isBoss ? 5.2 : 1));
+    const moon = enemy.isBoss ? 55 + Math.floor(enemy.stage * 2.4) : (Math.random() < 0.12 ? 4 : 0);
     state.gold += gold;
     state.moon += moon;
     state.totalGold += gold;
     state.kills += 1;
     if (enemy.isBoss) state.bosses += 1;
     gainExp(exp);
-    state.heroHp = Math.min(stats().maxHp, state.heroHp + stats().maxHp * 0.09);
+    state.heroHp = Math.min(stats().maxHp, state.heroHp + stats().maxHp * 0.16);
     log(`${enemy.name} 처치 · +${fmt(gold)} 골드${moon ? ` · +${fmt(moon)} 월석` : ""}`);
 
     if (enemy.isBoss) {
@@ -332,7 +333,7 @@
   }
 
   function failBoss() {
-    toast("보스 실패", "시간 초과! 이전 스테이지에서 더 성장하자.");
+    toast("보스 실패", "시간 초과! 자동으로 이전 스테이지에서 성장한다.");
     log("보스 제한 시간이 끝났다.");
     resetEnemy(Math.max(1, state.stage - 1));
   }
@@ -394,7 +395,7 @@
   }
 
   function summon(count) {
-    const cost = count === 10 ? 450 : 50;
+    const cost = count === 10 ? 300 : 35;
     if (state.moon < cost) return toast("월석 부족", `${fmt(cost)} 월석이 필요하다.`);
     state.moon -= cost;
     const results = [];
@@ -594,9 +595,9 @@
     const capped = Math.min(elapsed, MAX_OFFLINE_MS);
     const hours = capped / 3600000;
     const s = stats();
-    const estimatedKills = Math.floor(hours * 180 * Math.max(1, s.power / Math.max(70, enemy.maxHp)));
-    const gold = Math.floor(estimatedKills * (12 + state.bestStage * 6) * (1 + s.goldBonus));
-    const moon = Math.floor(hours * 12 + estimatedKills / 90);
+    const estimatedKills = Math.floor(hours * 240 * Math.max(1, s.power / Math.max(65, enemy.maxHp)));
+    const gold = Math.floor(estimatedKills * (18 + state.bestStage * 7) * (1 + s.goldBonus));
+    const moon = Math.floor(hours * 18 + estimatedKills / 70);
     const exp = Math.floor(estimatedKills * (4 + state.bestStage * 0.2));
     els.offlinePanel.hidden = false;
     els.offlineText.textContent = `${Math.floor(capped / 60000)}분 동안 골드 ${fmt(gold)}, 월석 ${fmt(moon)}, 경험치 ${fmt(exp)} 획득 가능`;
@@ -702,7 +703,6 @@
   }
 
   function bindEvents() {
-    $("#btnAttack").addEventListener("click", () => { attack(1.2, "basic"); renderAll(); });
     $("#btnAutoSkill").addEventListener("click", () => { state.autoSkill = !state.autoSkill; renderAll(); });
     $("#btnAutoBoss").addEventListener("click", () => { state.autoBoss = !state.autoBoss; renderAll(); });
     $("#btnSave").addEventListener("click", () => { save(); toast("저장 완료", "브라우저에 저장했다."); });
@@ -739,7 +739,7 @@
     updateEnemyVisual();
     applyOfflineReward();
     renderAll();
-    log("달빛 토끼단 출격 준비 완료.");
+    log("자동 전투 시작. 토끼가 알아서 싸운다.");
     requestAnimationFrame(gameLoop);
   }
 
