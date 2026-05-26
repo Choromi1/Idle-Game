@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs><radialGradient id="r" cx="35%" cy="28%"><stop stop-color="#fff"/><stop offset=".45" stop-color="#ffd45e"/><stop offset="1" stop-color="#ff72c7"/></radialGradient><filter id="g"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+  <path d="M64 8 82 45l40 6-29 28 7 40-36-19-36 19 7-40L6 51l40-6z" fill="url(#r)" stroke="#fff" stroke-width="5" filter="url(#g)"/>
+  <circle cx="64" cy="64" r="17" fill="#6b39d6" opacity=".6"/>
+</svg>

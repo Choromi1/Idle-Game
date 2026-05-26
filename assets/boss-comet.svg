@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs><radialGradient id="core" cx="35%" cy="30%"><stop stop-color="#fff"/><stop offset=".3" stop-color="#ffd45e"/><stop offset="1" stop-color="#5626a8"/></radialGradient><filter id="glow"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+  <path d="M23 123C73 42 144 4 231 15c-62 23-93 61-111 106" fill="#69e8ff" opacity=".24"/>
+  <path d="M39 163C86 79 149 36 233 39c-58 27-91 67-105 122" fill="#ff72c7" opacity=".28"/>
+  <circle cx="119" cy="139" r="69" fill="url(#core)" stroke="#f7e7ff" stroke-width="6" filter="url(#glow)"/>
+  <path d="M80 112q19-23 48-22t48 24" fill="none" stroke="#2b1247" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="96" cy="136" r="9" fill="#120b25"/><circle cx="145" cy="136" r="9" fill="#120b25"/>
+  <path d="M95 166q25 19 54 0" fill="none" stroke="#120b25" stroke-width="8" stroke-linecap="round"/>
+</svg>

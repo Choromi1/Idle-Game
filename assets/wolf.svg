@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs><linearGradient id="fur" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#9db6d8"/><stop offset="1" stop-color="#2a3d66"/></linearGradient></defs>
+  <path d="M62 87 45 42l48 24M165 66l48-24-17 45" fill="#58709d" stroke="#c9ddff" stroke-width="5"/>
+  <path d="M55 109c0-39 31-67 75-67s75 28 75 67c0 58-33 94-75 94s-75-36-75-94Z" fill="url(#fur)" stroke="#c9ddff" stroke-width="6"/>
+  <path d="M82 133 46 154l38 10M174 133l36 21-38 10" fill="#58709d" stroke="#c9ddff" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="105" cy="113" r="9" fill="#ffd45e"/><circle cx="153" cy="113" r="9" fill="#ffd45e"/>
+  <path d="M112 151q16 14 34 0" fill="none" stroke="#1c1732" stroke-width="7" stroke-linecap="round"/>
+  <path d="M130 126l-10 12h20z" fill="#1c1732"/>
+</svg>

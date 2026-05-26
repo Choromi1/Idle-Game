@@ -1,127 +1,196 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>달토끼 방치단 - Web Idle RPG</title>
-  <link rel="stylesheet" href="./style.css" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>달빛 토끼단 - 방치형 전투 RPG</title>
+  <meta name="description" content="GitHub Pages에서 바로 실행 가능한 달빛 테마 방치형 전투 RPG" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="stars"></div>
-  <div class="app">
-    <header class="topbar">
+  <div class="bg-orb orb-a"></div>
+  <div class="bg-orb orb-b"></div>
+  <div class="stars" aria-hidden="true"></div>
+
+  <main class="app shell">
+    <header class="topbar glass">
       <div class="brand">
-        <div class="logo">☾</div>
+        <img src="assets/moon.svg" alt="" class="brand-moon" />
         <div>
-          <h1>달토끼 방치단</h1>
-          <p>GitHub Pages용 자동전투 성장 RPG 프로토타입</p>
+          <p class="eyebrow">Lunar idle battle RPG</p>
+          <h1>달빛 토끼단</h1>
         </div>
       </div>
-      <div class="save-area">
-        <button id="saveBtn" class="ghost">저장</button>
-        <button id="exportBtn" class="ghost">내보내기</button>
-        <button id="importBtn" class="ghost">가져오기</button>
-        <button id="resetBtn" class="danger">초기화</button>
+      <div class="top-actions">
+        <button class="ghost" id="btnSave">저장</button>
+        <button class="ghost" id="btnExport">내보내기</button>
+        <button class="ghost" id="btnImport">가져오기</button>
       </div>
     </header>
 
-    <section class="resource-strip">
-      <div class="resource"><span>🪙 골드</span><strong id="gold">0</strong></div>
-      <div class="resource"><span>💎 월석</span><strong id="moonStone">0</strong></div>
-      <div class="resource"><span>✨ 별가루</span><strong id="starDust">0</strong></div>
-      <div class="resource"><span>🏆 최고 스테이지</span><strong id="bestStage">1</strong></div>
+    <section class="ticker glass" id="offlinePanel" hidden>
+      <div>
+        <strong>오프라인 보상 도착!</strong>
+        <span id="offlineText"></span>
+      </div>
+      <button id="btnClaimOffline">받기</button>
     </section>
 
-    <main class="layout">
-      <section class="panel hero-panel">
-        <div class="hero-card">
-          <div class="moon"></div>
-          <div class="hero-sprite" id="heroSprite">🐰</div>
-          <div class="hero-title">
-            <h2>월광 토끼</h2>
-            <p id="heroSubtitle">Lv. 1 · 초승달 수련생</p>
+    <section class="layout">
+      <section class="arena glass">
+        <div class="arena-header">
+          <div>
+            <p class="eyebrow">Stage <span id="stageText">1</span></p>
+            <h2 id="zoneName">달빛 초원</h2>
           </div>
-          <div class="bar hp"><div id="heroHpFill"></div></div>
-          <div class="bar-label"><span>HP</span><span id="heroHpText">100 / 100</span></div>
+          <div class="boss-timer" id="bossTimer" hidden>
+            <span>보스 제한</span>
+            <strong id="bossTimeText">30.0s</strong>
+          </div>
+        </div>
+
+        <div class="battlefield" id="battlefield">
+          <div class="parallax moon-bg"></div>
+          <div class="parallax hill h1"></div>
+          <div class="parallax hill h2"></div>
+          <div class="spark-layer" id="sparkLayer"></div>
+          <div class="damage-layer" id="damageLayer"></div>
+
+          <div class="fighter hero" id="heroBox">
+            <div class="nameplate">
+              <span>달빛 토끼</span>
+              <small>Lv.<b id="heroLevel">1</b></small>
+            </div>
+            <img src="assets/bunny.svg" alt="달빛 토끼" class="sprite hero-sprite" />
+            <div class="shadow"></div>
+            <div class="bar hp"><span id="heroHpBar"></span></div>
+          </div>
+
+          <div class="fighter enemy" id="enemyBox">
+            <div class="nameplate enemy-plate">
+              <span id="enemyName">별먼지 슬라임</span>
+              <small id="enemyType">Normal</small>
+            </div>
+            <img src="assets/slime.svg" alt="몬스터" class="sprite enemy-sprite" id="enemySprite" />
+            <div class="shadow"></div>
+            <div class="bar hp enemy-hp"><span id="enemyHpBar"></span></div>
+          </div>
+        </div>
+
+        <div class="combat-controls">
+          <button class="primary big" id="btnAttack">달빛 강타</button>
+          <button class="toggle" id="btnAutoSkill" aria-pressed="true">스킬 자동 ON</button>
+          <button class="toggle" id="btnAutoBoss" aria-pressed="true">보스 자동 도전 ON</button>
+        </div>
+
+        <div class="skill-row" id="skillRow"></div>
+      </section>
+
+      <aside class="side-panel glass">
+        <div class="resources">
+          <div class="resource-card gold"><span>골드</span><strong id="goldText">0</strong></div>
+          <div class="resource-card moonstone"><span>월석</span><strong id="moonText">0</strong></div>
+          <div class="resource-card power"><span>전투력</span><strong id="powerText">0</strong></div>
+        </div>
+
+        <div class="profile-card">
+          <div class="portrait"><img src="assets/bunny-head.svg" alt="" /></div>
+          <div class="profile-info">
+            <strong>달빛 토끼</strong>
+            <span>EXP <b id="expText">0 / 100</b></span>
+            <div class="bar exp"><span id="expBar"></span></div>
+          </div>
         </div>
 
         <div class="stat-grid">
-          <div><span>공격력</span><strong id="attackStat">0</strong></div>
-          <div><span>공속</span><strong id="speedStat">0</strong></div>
-          <div><span>치명타</span><strong id="critStat">0%</strong></div>
-          <div><span>골드 보너스</span><strong id="goldBonusStat">0%</strong></div>
+          <div><span>공격력</span><b id="atkStat">0</b></div>
+          <div><span>체력</span><b id="hpStat">0</b></div>
+          <div><span>치명타</span><b id="critStat">0%</b></div>
+          <div><span>공속</span><b id="speedStat">0/s</b></div>
+          <div><span>골드 보너스</span><b id="goldBonusStat">0%</b></div>
+          <div><span>최고 스테이지</span><b id="bestStageStat">1</b></div>
         </div>
 
-        <button id="manualAttackBtn" class="primary wide">달빛 베기</button>
+        <div class="mini-log" id="combatLog"></div>
+      </aside>
+    </section>
 
-        <div class="skill-row">
-          <button class="skill" data-skill="arc"><strong>초승달 참격</strong><small id="arcCd">준비됨</small></button>
-          <button class="skill" data-skill="rain"><strong>별비</strong><small id="rainCd">준비됨</small></button>
-          <button class="skill" data-skill="shield"><strong>달빛 보호막</strong><small id="shieldCd">준비됨</small></button>
-        </div>
+    <section class="tabs glass">
+      <nav class="tab-nav" id="tabNav">
+        <button data-tab="growth" class="active">성장</button>
+        <button data-tab="skills">스킬</button>
+        <button data-tab="summon">장비 소환</button>
+        <button data-tab="quests">임무</button>
+        <button data-tab="settings">설정</button>
+      </nav>
 
-        <label class="toggle-line"><input type="checkbox" id="autoSkillToggle" /><span>스킬 자동 사용</span></label>
+      <section class="tab-page active" id="tab-growth">
+        <div class="card-grid" id="upgradeGrid"></div>
       </section>
 
-      <section class="panel battle-panel">
-        <div class="stage-head">
-          <div>
-            <p class="eyebrow" id="zoneName">달빛 숲</p>
-            <h2 id="stageTitle">Stage 1</h2>
+      <section class="tab-page" id="tab-skills">
+        <div class="card-grid" id="skillUpgradeGrid"></div>
+      </section>
+
+      <section class="tab-page" id="tab-summon">
+        <div class="summon-layout">
+          <div class="summon-card">
+            <p class="eyebrow">Moonstone summon</p>
+            <h3>장비 소환</h3>
+            <p>월석으로 무기, 달의 망토, 유물을 소환한다. 높은 등급은 전투력 보너스가 크게 붙는다.</p>
+            <div class="summon-buttons">
+              <button class="primary" id="btnSummon1">1회 소환 · 50 월석</button>
+              <button class="primary" id="btnSummon10">10회 소환 · 450 월석</button>
+            </div>
+            <div class="summon-result" id="summonResult"></div>
           </div>
-          <button id="bossToggleBtn" class="ghost">최고 스테이지 도전</button>
-        </div>
-
-        <div class="battlefield">
-          <div class="damage-floats" id="damageFloats"></div>
-          <div class="enemy" id="enemySprite">🦇</div>
-          <div class="enemy-name" id="enemyName">밤박쥐</div>
-          <div class="bar enemy-hp"><div id="enemyHpFill"></div></div>
-          <div class="bar-label"><span>Enemy HP</span><span id="enemyHpText">0 / 0</span></div>
-        </div>
-
-        <div class="battle-info">
-          <div><span>처치 수</span><strong id="killsText">0</strong></div>
-          <div><span>보스 처치</span><strong id="bossKillsText">0</strong></div>
-          <div><span>분당 예상 골드</span><strong id="gpmText">0</strong></div>
-        </div>
-
-        <div class="combat-log" id="combatLog"></div>
-      </section>
-
-      <section class="panel growth-panel">
-        <div class="tabs">
-          <button class="tab active" data-tab="growth">성장</button>
-          <button class="tab" data-tab="skills">스킬</button>
-          <button class="tab" data-tab="gear">장비</button>
-          <button class="tab" data-tab="quests">임무</button>
-        </div>
-
-        <div class="tab-content active" id="tab-growth"><div class="upgrade-list" id="growthList"></div></div>
-        <div class="tab-content" id="tab-skills"><div class="upgrade-list" id="skillList"></div></div>
-        <div class="tab-content" id="tab-gear">
           <div class="gear-grid" id="gearGrid"></div>
-          <button id="drawGearBtn" class="primary wide">장비 소환 1회 · 월석 30</button>
-          <p class="hint">높은 등급 장비는 바로 교체되고, 같은 장비는 레벨이 오릅니다. 낮은 등급은 별가루로 분해됩니다.</p>
         </div>
-        <div class="tab-content" id="tab-quests"><div class="quest-list" id="questList"></div></div>
       </section>
-    </main>
 
-    <footer class="footer"><span id="saveStatus">자동 저장 준비됨</span><span>순수 HTML/CSS/JS · 외부 에셋 없음</span></footer>
-  </div>
+      <section class="tab-page" id="tab-quests">
+        <div class="quest-grid" id="questGrid"></div>
+      </section>
 
-  <dialog id="importDialog">
-    <form method="dialog" class="dialog-box">
+      <section class="tab-page" id="tab-settings">
+        <div class="settings-grid">
+          <div class="setting-card">
+            <h3>게임 관리</h3>
+            <p>브라우저 localStorage에 자동 저장된다.</p>
+            <div class="button-row">
+              <button class="ghost" id="btnHardSave">수동 저장</button>
+              <button class="danger" id="btnReset">초기화</button>
+            </div>
+          </div>
+          <div class="setting-card">
+            <h3>밸런스 메모</h3>
+            <p>스테이지 10마다 보스가 나오고, 보스 처치 시 월석 보상이 추가된다. GitHub Pages에 올려도 서버 없이 동작한다.</p>
+          </div>
+          <div class="setting-card credits">
+            <h3>에셋 교체 위치</h3>
+            <p><code>assets/</code> 폴더의 SVG를 PNG 스프라이트로 바꾸면 바로 외형을 갈아낄 수 있다. CDN 라이브러리는 <code>canvas-confetti</code>만 선택적으로 사용한다.</p>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="importDialog" class="glass dialog">
+    <form method="dialog">
       <h3>세이브 가져오기</h3>
-      <textarea id="importText" placeholder="내보낸 세이브 문자열을 붙여넣으세요."></textarea>
-      <div class="dialog-actions">
-        <button value="cancel" class="ghost">취소</button>
-        <button id="confirmImportBtn" value="default" class="primary">가져오기</button>
+      <textarea id="importText" placeholder="내보낸 세이브 코드를 붙여넣기"></textarea>
+      <div class="button-row right">
+        <button class="ghost" value="cancel">닫기</button>
+        <button class="primary" id="btnApplyImport" value="default">적용</button>
       </div>
     </form>
   </dialog>
 
-  <script src="./game.js"></script>
+  <div class="toast-stack" id="toastStack"></div>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" defer></script>
+  <script src="game.js" defer></script>
 </body>
 </html>

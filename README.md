@@ -1,45 +1,49 @@
-# 달토끼 방치단
+# 달빛 토끼단
 
-GitHub Pages에 그대로 올릴 수 있는 순수 HTML/CSS/JS 방치형 RPG 프로토타입입니다.
+GitHub Pages에 그대로 올릴 수 있는 정적 웹 방치형 전투 RPG 샘플입니다.
 
-## 핵심 기능
+## 실행
 
-- 자동 전투
-- 수동 공격
-- 3종 액티브 스킬
-- 스킬 자동 사용
-- 스테이지 진행과 10스테이지마다 보스
-- 골드 성장 업그레이드
-- 월석 장비 소환
-- 장비 등급/레벨 시스템
-- 임무 보상
-- localStorage 자동 저장
-- 오프라인 보상
-- 세이브 내보내기/가져오기
+1. 압축을 풉니다.
+2. GitHub 저장소 루트에 `index.html`, `style.css`, `game.js`, `assets/`를 올립니다.
+3. GitHub 저장소의 **Settings → Pages → Branch: main / root**를 선택합니다.
 
-## 실행 방법
+로컬에서 확인하려면 폴더를 열고 `index.html`을 브라우저로 실행해도 됩니다.
 
-로컬에서는 `index.html`을 브라우저로 열면 됩니다.
+## 주요 기능
 
-GitHub Pages 배포:
+- 자동 전투 / 수동 공격
+- 움직이는 캐릭터, 몬스터, 배경, 데미지 숫자, 파티클 연출
+- 3종 액티브 스킬과 자동 사용 토글
+- 스테이지 진행과 10스테이지마다 보스전
+- 골드 성장 강화
+- 월석 장비 소환, 등급, 중복 성장
+- 반복 임무 보상
+- 자동 저장, 오프라인 보상
+- 세이브 내보내기 / 가져오기
 
-1. 새 GitHub 저장소 생성
-2. 이 폴더의 `index.html`, `style.css`, `game.js`, `README.md` 업로드
-3. Repository `Settings` → `Pages`
-4. Branch를 `main`, 폴더를 `/root`로 선택
-5. 배포 URL 접속
+## 외부 리소스
 
-## 수정하기 좋은 곳
+- Google Fonts: Jua, Gowun Dodum
+- canvas-confetti CDN: 보스 처치/레벨업 축하 효과
 
-- `game.js`
-  - `growthUpgrades`: 성장 업그레이드
-  - `skillMeta`: 스킬 목록
-  - `zones`: 구역/일반 몬스터
-  - `bosses`: 보스 목록
-  - `grades`: 장비 등급 확률
-  - `rewardFor()`: 보상 공식
-  - `createEnemy()`: 몬스터 HP/공격력 공식
+현재 캐릭터와 몬스터는 `assets/` 폴더의 로컬 SVG로 구성되어 있습니다. PNG 스프라이트나 외부 에셋으로 바꾸려면 같은 파일명으로 교체하거나, `game.js`의 `ENEMIES`, `BOSSES`, `GEAR_SLOTS` 이미지 경로를 변경하면 됩니다.
 
-## 참고
+Kenney 같은 CC0 에셋을 사용하면 라이선스 부담 없이 프로토타입 외형을 빠르게 갈아끼우기 좋습니다.
 
-특정 상용 게임의 리소스, 캐릭터, 이름을 사용하지 않고 “자동전투 방치 RPG” 감각만 참고한 오리지널 프로토타입입니다.
+## 밸런스 수정 위치
+
+- 몬스터 체력/공격력: `game.js`의 `makeEnemy()`
+- 성장 비용: `UPGRADE_DEFS`, `SKILL_DEFS`
+- 장비 등급 확률: `RARITIES`
+- 오프라인 보상: `applyOfflineReward()`
+
+## 주의
+
+상업 출시 수준의 완성 게임은 아니고, GitHub Pages용 프로토타입입니다. 이후 추가하면 좋은 요소는 다음과 같습니다.
+
+- 실제 스프라이트 애니메이션 시트
+- 사운드 이펙트
+- 보스별 패턴
+- 장비 인벤토리와 도감
+- 환생/초월 성장

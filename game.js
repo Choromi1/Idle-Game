@@ -1,359 +1,750 @@
-const SAVE_KEY = "moon-bunny-idle-save-v1";
+(() => {
+  const SAVE_KEY = "moon-bunny-visual-save-v1";
+  const MAX_OFFLINE_MS = 1000 * 60 * 60 * 12;
 
-const fmt = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 });
-const shortFmt = new Intl.NumberFormat("ko-KR", { notation: "compact", maximumFractionDigits: 1 });
+  const $ = (selector) => document.querySelector(selector);
+  const fmt = (value) => {
+    if (!Number.isFinite(value)) return "0";
+    const abs = Math.abs(value);
+    if (abs >= 1e12) return (value / 1e12).toFixed(2) + "T";
+    if (abs >= 1e9) return (value / 1e9).toFixed(2) + "B";
+    if (abs >= 1e6) return (value / 1e6).toFixed(2) + "M";
+    if (abs >= 1e3) return (value / 1e3).toFixed(1) + "K";
+    return Math.floor(value).toLocaleString("ko-KR");
+  };
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
-const zones = [
-  { min: 1, name: "달빛 숲", enemies: ["🦇 밤박쥐", "🦊 그림자 여우", "🍄 몽환 버섯"] },
-  { min: 21, name: "별가루 언덕", enemies: ["🦉 별부엉이", "🦂 수정 전갈", "🦌 은빛 사슴"] },
-  { min: 51, name: "운석 황야", enemies: ["🪨 운석 골렘", "🐺 공허 늑대", "🧿 떠도는 눈"] },
-  { min: 91, name: "월식 성채", enemies: ["🛡️ 달그림자 기사", "🐉 월식룡", "👑 검은 왕관"] },
-];
-
-const bosses = ["🌘 초승달 파수꾼", "🌗 반달 수문장", "🌕 만월의 거인", "☄️ 별추락 야수", "👑 월식 여왕"];
-
-const grades = [
-  { name: "일반", mult: 1, color: "grade-0", chance: 0.56 },
-  { name: "희귀", mult: 2, color: "grade-1", chance: 0.28 },
-  { name: "영웅", mult: 4, color: "grade-2", chance: 0.12 },
-  { name: "전설", mult: 8, color: "grade-3", chance: 0.035 },
-  { name: "신화", mult: 15, color: "grade-4", chance: 0.005 },
-];
-
-const defaultState = () => ({
-  version: 1,
-  createdAt: Date.now(),
-  lastSaved: Date.now(),
-  gold: 120,
-  moonStone: 60,
-  starDust: 0,
-  level: 1,
-  xp: 0,
-  hp: 100,
-  stage: 1,
-  bestStage: 1,
-  kills: 0,
-  bossKills: 0,
-  manualHits: 0,
-  skillCasts: 0,
-  gearDraws: 0,
-  upgradeBuys: 0,
-  deaths: 0,
-  shield: 0,
-  cooldowns: { arc: 0, rain: 0, shield: 0 },
-  autoSkill: true,
-  upgrades: { blade: 0, training: 0, vitality: 0, crit: 0, greed: 0, recovery: 0 },
-  skills: { arc: 1, rain: 1, shield: 1 },
-  gear: { weapon: { grade: 0, level: 1 }, armor: { grade: 0, level: 1 }, charm: { grade: 0, level: 1 } },
-  questsClaimed: {},
-});
-
-let state = load();
-let enemy = createEnemy(state.stage);
-let attackTimer = 0;
-let enemyAttackTimer = 0;
-let saveTimer = 0;
-let renderTimer = 0;
-let gpmSamples = [];
-let lastTick = performance.now();
-
-const $ = (id) => document.getElementById(id);
-const els = {
-  gold: $("gold"), moonStone: $("moonStone"), starDust: $("starDust"), bestStage: $("bestStage"),
-  heroHpFill: $("heroHpFill"), heroHpText: $("heroHpText"), heroSubtitle: $("heroSubtitle"),
-  attackStat: $("attackStat"), speedStat: $("speedStat"), critStat: $("critStat"), goldBonusStat: $("goldBonusStat"),
-  zoneName: $("zoneName"), stageTitle: $("stageTitle"), enemySprite: $("enemySprite"), enemyName: $("enemyName"),
-  enemyHpFill: $("enemyHpFill"), enemyHpText: $("enemyHpText"), killsText: $("killsText"), bossKillsText: $("bossKillsText"),
-  gpmText: $("gpmText"), growthList: $("growthList"), skillList: $("skillList"), gearGrid: $("gearGrid"), questList: $("questList"),
-  combatLog: $("combatLog"), damageFloats: $("damageFloats"), heroSprite: $("heroSprite"), autoSkillToggle: $("autoSkillToggle"),
-  saveStatus: $("saveStatus"), bossToggleBtn: $("bossToggleBtn"),
-};
-
-function load() {
-  const raw = localStorage.getItem(SAVE_KEY);
-  if (!raw) return defaultState();
-  try { return deepMerge(defaultState(), JSON.parse(raw)); }
-  catch { return defaultState(); }
-}
-
-function deepMerge(base, patch) {
-  for (const [key, value] of Object.entries(patch || {})) {
-    if (value && typeof value === "object" && !Array.isArray(value)) base[key] = deepMerge(base[key] ?? {}, value);
-    else base[key] = value;
-  }
-  return base;
-}
-
-function save(manual = false) {
-  state.lastSaved = Date.now();
-  localStorage.setItem(SAVE_KEY, JSON.stringify(state));
-  els.saveStatus.textContent = manual ? "수동 저장 완료" : "자동 저장 완료";
-}
-
-function getZone(stage) { return [...zones].reverse().find((zone) => stage >= zone.min) || zones[0]; }
-function isBossStage(stage) { return stage % 10 === 0; }
-
-function createEnemy(stage) {
-  const boss = isBossStage(stage);
-  const zone = getZone(stage);
-  const enemyLabel = boss ? bosses[Math.floor(stage / 10) % bosses.length] : zone.enemies[stage % zone.enemies.length];
-  const hp = Math.round(42 * Math.pow(stage, 1.52) * (boss ? 5.2 : 1));
-  const atk = Math.round(3 + Math.pow(stage, 1.18) * (boss ? 1.9 : 1));
-  const [emoji, ...nameParts] = enemyLabel.split(" ");
-  return { stage, boss, emoji, name: nameParts.join(" "), maxHp: hp, hp, attack: atk };
-}
-
-function totalStats() {
-  const weapon = state.gear.weapon, armor = state.gear.armor, charm = state.gear.charm;
-  const weaponPower = grades[weapon.grade].mult * weapon.level * 9;
-  const armorPower = grades[armor.grade].mult * armor.level * 58;
-  const charmPower = grades[charm.grade].mult * charm.level;
-  const attack = Math.round(10 + state.level * 2.8 + state.upgrades.blade * 7 + weaponPower);
-  const maxHp = Math.round(120 + state.level * 24 + state.upgrades.vitality * 42 + armorPower);
-  const speed = Math.min(3.4, 1 + state.upgrades.training * 0.035 + charmPower * 0.012);
-  const critChance = Math.min(0.72, 0.06 + state.upgrades.crit * 0.014 + charmPower * 0.004);
-  const critDamage = 1.65 + state.upgrades.crit * 0.018;
-  const goldBonus = 1 + state.upgrades.greed * 0.13 + charmPower * 0.035;
-  const regen = 1.5 + state.upgrades.recovery * 1.1 + state.level * 0.08;
-  const dps = attack * speed * (1 + critChance * (critDamage - 1));
-  return { attack, maxHp, speed, critChance, critDamage, goldBonus, regen, dps };
-}
-
-function xpNeed() { return Math.round(80 * Math.pow(state.level, 1.42)); }
-function gainXp(amount) {
-  state.xp += amount;
-  let leveled = false;
-  while (state.xp >= xpNeed()) { state.xp -= xpNeed(); state.level += 1; state.hp = totalStats().maxHp; leveled = true; }
-  if (leveled) addLog(`레벨 업! Lv.${state.level} 달성`);
-}
-
-function rewardFor(stage, boss = false) {
-  const stats = totalStats();
-  const gold = Math.round((14 * Math.pow(stage, 1.22) + 5) * stats.goldBonus * (boss ? 4.2 : 1));
-  const xp = Math.round((10 + stage * 4.5) * (boss ? 2.4 : 1));
-  const dust = boss ? Math.max(2, Math.floor(stage / 7)) : Math.random() < 0.18 ? 1 : 0;
-  const stone = boss ? Math.max(3, Math.floor(stage / 10) + 2) : Math.random() < 0.035 ? 1 : 0;
-  return { gold, xp, dust, stone };
-}
-
-function damageEnemy(baseMult = 1, source = "attack") {
-  if (enemy.hp <= 0 || state.hp <= 0) return;
-  const stats = totalStats();
-  const variance = 0.88 + Math.random() * 0.24;
-  const crit = Math.random() < stats.critChance;
-  const damage = Math.max(1, Math.round(stats.attack * baseMult * variance * (crit ? stats.critDamage : 1)));
-  enemy.hp = Math.max(0, enemy.hp - damage);
-  showDamage(damage, crit); pulseEnemy();
-  if (source === "manual") { state.manualHits += 1; pulseHero(); }
-  if (enemy.hp <= 0) defeatEnemy();
-}
-
-function enemyAttack() {
-  if (enemy.hp <= 0 || state.hp <= 0) return;
-  const stats = totalStats();
-  let incoming = enemy.attack;
-  if (state.shield > 0) { const blocked = Math.min(state.shield, incoming); state.shield -= blocked; incoming -= blocked; }
-  if (incoming > 0) state.hp = Math.max(0, state.hp - incoming);
-  if (state.hp <= 0) {
-    state.deaths += 1;
-    state.hp = Math.ceil(stats.maxHp * 0.55);
-    state.stage = Math.max(1, state.stage - 1);
-    enemy = createEnemy(state.stage);
-    addLog("토끼가 쓰러져 한 스테이지 뒤에서 재정비합니다.");
-  }
-}
-
-function defeatEnemy() {
-  const reward = rewardFor(enemy.stage, enemy.boss);
-  state.gold += reward.gold; state.starDust += reward.dust; state.moonStone += reward.stone; state.kills += 1;
-  if (enemy.boss) { state.bossKills += 1; addLog(`보스 격파! 골드 ${fmt.format(reward.gold)}, 월석 ${reward.stone} 획득`); }
-  gainXp(reward.xp); showReward(`+${shortFmt.format(reward.gold)} 골드`);
-  const previousStage = state.stage;
-  state.stage += 1; state.bestStage = Math.max(state.bestStage, state.stage); enemy = createEnemy(state.stage);
-  gpmSamples.push({ t: Date.now(), gold: reward.gold });
-  gpmSamples = gpmSamples.filter((sample) => Date.now() - sample.t < 60000);
-  if (Math.floor(previousStage / 10) !== Math.floor(state.stage / 10)) addLog(`새 구역 진입: ${getZone(state.stage).name}`);
-}
-
-function castSkill(skillKey, manual = false) {
-  if (state.cooldowns[skillKey] > 0 || state.hp <= 0) return false;
-  const stats = totalStats();
-  if (skillKey === "arc") { damageEnemy(2.2 + state.skills.arc * 0.34, "skill"); state.cooldowns.arc = Math.max(1.2, 6.5 - state.skills.arc * 0.08); addLog("초승달 참격!"); }
-  if (skillKey === "rain") {
-    const hits = 3 + Math.floor(state.skills.rain / 5);
-    for (let i = 0; i < hits; i += 1) setTimeout(() => damageEnemy(0.82 + state.skills.rain * 0.065, "skill"), i * 115);
-    state.cooldowns.rain = Math.max(2.2, 10 - state.skills.rain * 0.11); addLog("별비가 쏟아집니다.");
-  }
-  if (skillKey === "shield") { const shieldAmount = Math.round(stats.maxHp * (0.18 + state.skills.shield * 0.018)); state.shield = Math.max(state.shield, shieldAmount); state.hp = Math.min(stats.maxHp, state.hp + Math.round(stats.maxHp * 0.08)); state.cooldowns.shield = Math.max(5, 14 - state.skills.shield * 0.12); addLog(`보호막 ${fmt.format(shieldAmount)} 생성`); }
-  state.skillCasts += 1; if (manual) pulseHero(); return true;
-}
-
-function doAutoSkills() {
-  if (!state.autoSkill || state.hp <= 0) return;
-  if (state.hp / totalStats().maxHp < 0.45) castSkill("shield");
-  if (enemy.boss && enemy.hp / enemy.maxHp > 0.18) castSkill("rain");
-  castSkill("arc");
-}
-
-const growthUpgrades = [
-  { key: "blade", title: "달빛 검술", desc: (level) => `공격력 증가 · 현재 Lv.${level}`, cost: (level) => Math.round(65 * Math.pow(1.19, level)) },
-  { key: "training", title: "토끼식 연타 수련", desc: (level) => `공격 속도 증가 · 현재 Lv.${level}`, cost: (level) => Math.round(90 * Math.pow(1.22, level)) },
-  { key: "vitality", title: "달떡 체력단련", desc: (level) => `최대 HP 증가 · 현재 Lv.${level}`, cost: (level) => Math.round(75 * Math.pow(1.2, level)) },
-  { key: "crit", title: "별빛 급소 노리기", desc: (level) => `치명타 확률/피해 증가 · 현재 Lv.${level}`, cost: (level) => Math.round(120 * Math.pow(1.24, level)) },
-  { key: "greed", title: "황금 당근 부적", desc: (level) => `골드 획득량 증가 · 현재 Lv.${level}`, cost: (level) => Math.round(100 * Math.pow(1.23, level)) },
-  { key: "recovery", title: "달샘 회복술", desc: (level) => `초당 HP 회복 증가 · 현재 Lv.${level}`, cost: (level) => Math.round(110 * Math.pow(1.21, level)) },
-];
-
-const skillMeta = [
-  { key: "arc", title: "초승달 참격", desc: (level) => `강한 단일 피해 · 현재 Lv.${level}` },
-  { key: "rain", title: "별비", desc: (level) => `연속 타격 스킬 · 현재 Lv.${level}` },
-  { key: "shield", title: "달빛 보호막", desc: (level) => `보호막과 회복 · 현재 Lv.${level}` },
-];
-function skillCost(level) { return Math.round(18 * Math.pow(1.27, level - 1)); }
-
-function buyUpgrade(key) {
-  const item = growthUpgrades.find((upgrade) => upgrade.key === key);
-  if (!item) return;
-  const cost = item.cost(state.upgrades[key]);
-  if (state.gold < cost) { addLog("골드가 부족합니다."); return; }
-  state.gold -= cost; state.upgrades[key] += 1; state.upgradeBuys += 1; state.hp = Math.min(state.hp, totalStats().maxHp); renderAll();
-}
-function buySkill(key) {
-  const cost = skillCost(state.skills[key]);
-  if (state.starDust < cost) { addLog("별가루가 부족합니다."); return; }
-  state.starDust -= cost; state.skills[key] += 1; state.upgradeBuys += 1; renderAll();
-}
-
-function drawGear() {
-  if (state.moonStone < 30) { addLog("월석이 부족합니다. 보스를 잡거나 임무 보상을 받으세요."); return; }
-  state.moonStone -= 30; state.gearDraws += 1;
-  const type = ["weapon", "armor", "charm"][Math.floor(Math.random() * 3)];
-  const gradeIndex = rollGrade(); const current = state.gear[type]; const typeName = gearTypeName(type); const grade = grades[gradeIndex];
-  if (gradeIndex > current.grade) { state.gear[type] = { grade: gradeIndex, level: 1 }; addLog(`${grade.name} ${typeName} 획득! 장비가 교체되었습니다.`); }
-  else if (gradeIndex === current.grade) { current.level += 1; addLog(`${grade.name} ${typeName} 중복 획득! Lv.${current.level}`); }
-  else { const dust = (gradeIndex + 1) * 6; state.starDust += dust; addLog(`낮은 등급 ${typeName} 분해: 별가루 ${dust} 획득`); }
-  renderAll();
-}
-function rollGrade() { const r = Math.random(); let acc = 0; for (let i = 0; i < grades.length; i += 1) { acc += grades[i].chance; if (r <= acc) return i; } return 0; }
-
-function quests() {
-  return [
-    { id: "stage10", title: "첫 번째 보스에게 도전", desc: "스테이지 10에 도달하기", current: Math.min(state.bestStage, 10), target: 10, reward: { moonStone: 80, starDust: 25 } },
-    { id: "kill50", title: "밤의 몬스터 사냥꾼", desc: "몬스터 50마리 처치", current: state.kills, target: 50, reward: { gold: 1800, starDust: 30 } },
-    { id: "boss5", title: "보스 러시 입문", desc: "보스 5마리 처치", current: state.bossKills, target: 5, reward: { moonStone: 160, starDust: 80 } },
-    { id: "manual100", title: "직접 베기의 맛", desc: "달빛 베기 100회 사용", current: state.manualHits, target: 100, reward: { gold: 2200, moonStone: 45 } },
-    { id: "skill40", title: "달빛 마법 숙련", desc: "스킬 40회 사용", current: state.skillCasts, target: 40, reward: { starDust: 120 } },
-    { id: "draw10", title: "장비 소환 맛보기", desc: "장비 10회 소환", current: state.gearDraws, target: 10, reward: { moonStone: 100, starDust: 70 } },
+  const ENEMIES = [
+    { name: "별먼지 슬라임", img: "assets/slime.svg" },
+    { name: "초승달 박쥐", img: "assets/bat.svg" },
+    { name: "꿈버섯 파수꾼", img: "assets/mushroom.svg" },
+    { name: "달그림자 늑대", img: "assets/wolf.svg" },
+    { name: "운석 골렘", img: "assets/golem.svg" },
+    { name: "별빛 임프", img: "assets/imp.svg" },
   ];
-}
-function claimQuest(id) {
-  const quest = quests().find((item) => item.id === id);
-  if (!quest || state.questsClaimed[id] || quest.current < quest.target) return;
-  state.questsClaimed[id] = true; state.gold += quest.reward.gold || 0; state.moonStone += quest.reward.moonStone || 0; state.starDust += quest.reward.starDust || 0;
-  addLog(`임무 완료: ${quest.title}`); renderAll();
-}
 
-function applyOfflineRewards() {
-  const elapsed = Math.max(0, Math.floor((Date.now() - state.lastSaved) / 1000));
-  const capped = Math.min(elapsed, 8 * 60 * 60);
-  if (capped < 45) return;
-  const stats = totalStats(); const killSeconds = Math.max(2.5, enemy.maxHp / Math.max(1, stats.dps)); const estimatedKills = Math.floor(capped / killSeconds * 0.72);
-  if (estimatedKills <= 0) return;
-  let gold = 0, xp = 0, dust = 0, stone = 0, simulatedStage = state.stage;
-  for (let i = 0; i < Math.min(estimatedKills, 5000); i += 1) { const boss = isBossStage(simulatedStage); const reward = rewardFor(simulatedStage, boss); gold += reward.gold; xp += reward.xp; dust += reward.dust; stone += reward.stone; simulatedStage += 1; }
-  state.gold += gold; state.starDust += dust; state.moonStone += stone; state.kills += estimatedKills; state.stage += estimatedKills; state.bestStage = Math.max(state.bestStage, state.stage); gainXp(xp); enemy = createEnemy(state.stage);
-  addLog(`오프라인 ${Math.floor(capped / 60)}분 보상: ${shortFmt.format(gold)} 골드, ${estimatedKills}킬`);
-}
+  const BOSSES = [
+    { name: "붉은 월식룡", img: "assets/boss-dragon.svg" },
+    { name: "고대 달거북", img: "assets/boss-turtle.svg" },
+    { name: "검은 혜성왕", img: "assets/boss-comet.svg" },
+  ];
 
-function renderAll() { renderResources(); renderHero(); renderEnemy(); renderGrowth(); renderSkills(); renderGear(); renderQuests(); }
-function renderResources() {
-  els.gold.textContent = shortFmt.format(state.gold); els.moonStone.textContent = shortFmt.format(state.moonStone); els.starDust.textContent = shortFmt.format(state.starDust); els.bestStage.textContent = fmt.format(state.bestStage);
-  els.killsText.textContent = shortFmt.format(state.kills); els.bossKillsText.textContent = fmt.format(state.bossKills);
-  els.gpmText.textContent = shortFmt.format(gpmSamples.reduce((sum, sample) => sum + sample.gold, 0));
-}
-function renderHero() {
-  const stats = totalStats(); state.hp = Math.min(state.hp, stats.maxHp);
-  els.heroHpFill.style.width = `${Math.max(0, state.hp / stats.maxHp) * 100}%`; els.heroHpText.textContent = `${fmt.format(Math.ceil(state.hp))} / ${fmt.format(stats.maxHp)}`;
-  els.heroSubtitle.textContent = `Lv. ${state.level} · 경험치 ${Math.floor((state.xp / xpNeed()) * 100)}%`;
-  els.attackStat.textContent = fmt.format(stats.attack); els.speedStat.textContent = `${stats.speed.toFixed(2)}/s`; els.critStat.textContent = `${Math.round(stats.critChance * 100)}%`; els.goldBonusStat.textContent = `+${Math.round((stats.goldBonus - 1) * 100)}%`;
-  els.autoSkillToggle.checked = state.autoSkill;
-  for (const key of Object.keys(state.cooldowns)) { const cdEl = $(`${key}Cd`); if (cdEl) cdEl.textContent = state.cooldowns[key] <= 0 ? "준비됨" : `${state.cooldowns[key].toFixed(1)}s`; }
-}
-function renderEnemy() {
-  els.zoneName.textContent = getZone(state.stage).name; els.stageTitle.textContent = `Stage ${fmt.format(state.stage)}${enemy.boss ? " · BOSS" : ""}`;
-  els.enemySprite.textContent = enemy.emoji; els.enemySprite.classList.toggle("boss", enemy.boss); els.enemyName.textContent = enemy.name;
-  els.enemyHpFill.style.width = `${Math.max(0, enemy.hp / enemy.maxHp) * 100}%`; els.enemyHpText.textContent = `${fmt.format(Math.ceil(enemy.hp))} / ${fmt.format(enemy.maxHp)}`;
-  els.bossToggleBtn.textContent = state.stage < state.bestStage ? "최고 스테이지 복귀" : "현재 진행 중";
-}
-function renderGrowth() {
-  els.growthList.innerHTML = growthUpgrades.map((item) => { const level = state.upgrades[item.key]; const cost = item.cost(level); return `<article class="upgrade"><div><h3>${item.title}</h3><p>${item.desc(level)}</p></div><button class="primary" data-buy="${item.key}" ${state.gold < cost ? "disabled" : ""}>${shortFmt.format(cost)} 골드</button></article>`; }).join("");
-}
-function renderSkills() {
-  els.skillList.innerHTML = skillMeta.map((item) => { const level = state.skills[item.key]; const cost = skillCost(level); return `<article class="upgrade"><div><h3>${item.title}</h3><p>${item.desc(level)}</p></div><button class="primary" data-skill-up="${item.key}" ${state.starDust < cost ? "disabled" : ""}>${shortFmt.format(cost)} 별가루</button></article>`; }).join("");
-}
-function renderGear() {
-  els.gearGrid.innerHTML = ["weapon", "armor", "charm"].map((type) => { const item = state.gear[type]; const grade = grades[item.grade]; return `<article class="gear-card"><h3><span>${gearTypeName(type)}</span><strong class="${grade.color}">${grade.name} Lv.${item.level}</strong></h3><span>${gearEffectText(type, item)}</span></article>`; }).join("");
-  $("drawGearBtn").disabled = state.moonStone < 30;
-}
-function renderQuests() {
-  els.questList.innerHTML = quests().map((quest) => { const done = quest.current >= quest.target; const claimed = state.questsClaimed[quest.id]; const ratio = Math.min(100, (quest.current / quest.target) * 100); const rewardText = [quest.reward.gold ? `${shortFmt.format(quest.reward.gold)} 골드` : "", quest.reward.moonStone ? `${shortFmt.format(quest.reward.moonStone)} 월석` : "", quest.reward.starDust ? `${shortFmt.format(quest.reward.starDust)} 별가루` : ""].filter(Boolean).join(" · "); return `<article class="quest"><h3>${quest.title}</h3><p>${quest.desc}</p><div class="progress"><div style="width:${ratio}%"></div></div><p>${shortFmt.format(Math.min(quest.current, quest.target))} / ${shortFmt.format(quest.target)} · 보상: ${rewardText}</p><button class="${claimed ? "ghost" : "primary"}" data-quest="${quest.id}" ${done && !claimed ? "" : "disabled"}>${claimed ? "수령 완료" : "보상 수령"}</button></article>`; }).join("");
-}
-function gearTypeName(type) { return { weapon: "월광 무기", armor: "달토끼 의상", charm: "별빛 부적" }[type]; }
-function gearEffectText(type, item) { const value = grades[item.grade].mult * item.level; if (type === "weapon") return `공격력 +${fmt.format(value * 9)}`; if (type === "armor") return `최대 HP +${fmt.format(value * 58)}`; return "공격속도, 치명타, 골드 보너스 상승"; }
+  const ZONES = ["달빛 초원", "은하 숲", "운석 협곡", "별무리 사원", "월식 왕좌"];
 
-function showDamage(amount, crit = false) { const node = document.createElement("div"); node.className = `float ${crit ? "crit" : ""}`; node.textContent = `${crit ? "CRIT " : ""}-${shortFmt.format(amount)}`; node.style.setProperty("--x", `${Math.round(-80 + Math.random() * 160)}px`); els.damageFloats.appendChild(node); setTimeout(() => node.remove(), 850); }
-function showReward(text) { const node = document.createElement("div"); node.className = "float reward"; node.textContent = text; node.style.top = "54%"; node.style.setProperty("--x", `${Math.round(-60 + Math.random() * 120)}px`); els.damageFloats.appendChild(node); setTimeout(() => node.remove(), 850); }
-function pulseEnemy() { els.enemySprite.classList.remove("hit"); void els.enemySprite.offsetWidth; els.enemySprite.classList.add("hit"); }
-function pulseHero() { els.heroSprite.classList.remove("attack"); void els.heroSprite.offsetWidth; els.heroSprite.classList.add("attack"); }
-function addLog(message) { const line = document.createElement("div"); line.className = "log-line"; line.textContent = `· ${message}`; els.combatLog.prepend(line); while (els.combatLog.children.length > 18) els.combatLog.lastChild.remove(); }
+  const UPGRADE_DEFS = [
+    { key: "atk", name: "달검 수련", desc: "기본 공격력이 증가한다.", base: 24, scale: 1.28, icon: "⚔️" },
+    { key: "hp", name: "토끼 맷집", desc: "최대 체력이 증가한다.", base: 18, scale: 1.24, icon: "🛡️" },
+    { key: "crit", name: "별빛 집중", desc: "치명타 확률과 피해가 증가한다.", base: 70, scale: 1.34, icon: "✨" },
+    { key: "speed", name: "초승달 발놀림", desc: "기본 공격 속도가 빨라진다.", base: 55, scale: 1.31, icon: "🐇" },
+    { key: "gold", name: "행운의 당근", desc: "몬스터 처치 골드가 증가한다.", base: 42, scale: 1.30, icon: "🥕" },
+    { key: "regen", name: "달샘 회복", desc: "전투 중 체력이 천천히 회복된다.", base: 60, scale: 1.29, icon: "💧" },
+  ];
 
-function exportSave() {
-  save(true); const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(state))));
-  navigator.clipboard?.writeText(encoded).then(() => addLog("세이브 문자열을 클립보드에 복사했습니다.")).catch(() => prompt("아래 세이브 문자열을 복사하세요.", encoded));
-}
-function importSave() { const dialog = $("importDialog"); $("importText").value = ""; dialog.showModal(); }
-function confirmImport(event) {
-  event.preventDefault(); const raw = $("importText").value.trim(); if (!raw) return;
-  try { state = deepMerge(defaultState(), JSON.parse(decodeURIComponent(escape(atob(raw))))); enemy = createEnemy(state.stage); save(true); renderAll(); $("importDialog").close(); addLog("세이브를 가져왔습니다."); }
-  catch { alert("세이브 문자열을 읽을 수 없습니다."); }
-}
-function resetGame() { if (!confirm("정말 초기화할까요? 저장된 진행도가 사라집니다.")) return; localStorage.removeItem(SAVE_KEY); state = defaultState(); enemy = createEnemy(state.stage); gpmSamples = []; save(true); renderAll(); addLog("새로운 달토끼가 깨어났습니다."); }
+  const SKILL_DEFS = [
+    { key: "slash", name: "초승달 베기", icon: "🌙", desc: "강한 단일 피해를 준다.", cd: 5.5, base: 3.8, costBase: 80, costScale: 1.44 },
+    { key: "meteor", name: "별비 낙하", icon: "☄️", desc: "운석을 불러 큰 피해를 준다.", cd: 10, base: 7.5, costBase: 180, costScale: 1.52 },
+    { key: "blessing", name: "달의 축복", icon: "💫", desc: "체력을 회복하고 다음 공격을 강화한다.", cd: 14, base: 2.6, costBase: 240, costScale: 1.58 },
+  ];
 
-function loop(now) {
-  const delta = Math.min(0.08, (now - lastTick) / 1000); lastTick = now;
-  const stats = totalStats(); attackTimer += delta * stats.speed; enemyAttackTimer += delta; saveTimer += delta; renderTimer += delta;
-  for (const key of Object.keys(state.cooldowns)) state.cooldowns[key] = Math.max(0, state.cooldowns[key] - delta);
-  state.hp = Math.min(stats.maxHp, state.hp + stats.regen * delta);
-  while (attackTimer >= 1) { attackTimer -= 1; damageEnemy(1, "auto"); }
-  if (enemyAttackTimer >= 1.25) { enemyAttackTimer = 0; enemyAttack(); }
-  doAutoSkills();
-  if (saveTimer >= 8) { saveTimer = 0; save(); }
-  if (renderTimer >= 0.16) { renderTimer = 0; renderResources(); renderHero(); renderEnemy(); }
-  requestAnimationFrame(loop);
-}
+  const GEAR_SLOTS = [
+    { key: "weapon", name: "달빛 무기", img: "assets/gear-weapon.svg", stat: "공격력" },
+    { key: "cloak", name: "달의 망토", img: "assets/gear-cloak.svg", stat: "체력" },
+    { key: "relic", name: "별무리 유물", img: "assets/gear-relic.svg", stat: "전체" },
+  ];
 
-document.addEventListener("click", (event) => {
-  const buyKey = event.target.closest("[data-buy]")?.dataset.buy; if (buyKey) buyUpgrade(buyKey);
-  const skillUpKey = event.target.closest("[data-skill-up]")?.dataset.skillUp; if (skillUpKey) buySkill(skillUpKey);
-  const questId = event.target.closest("[data-quest]")?.dataset.quest; if (questId) claimQuest(questId);
-  const skillKey = event.target.closest("[data-skill]")?.dataset.skill; if (skillKey) castSkill(skillKey, true);
-});
+  const RARITIES = [
+    { key: "C", name: "C", chance: 0.46, mult: 1, color: "C" },
+    { key: "B", name: "B", chance: 0.29, mult: 1.8, color: "B" },
+    { key: "A", name: "A", chance: 0.16, mult: 3.2, color: "A" },
+    { key: "S", name: "S", chance: 0.075, mult: 6.5, color: "S" },
+    { key: "SS", name: "SS", chance: 0.015, mult: 14, color: "SS" },
+  ];
 
-document.querySelectorAll(".tab").forEach((tab) => tab.addEventListener("click", () => {
-  document.querySelectorAll(".tab").forEach((node) => node.classList.remove("active"));
-  document.querySelectorAll(".tab-content").forEach((node) => node.classList.remove("active"));
-  tab.classList.add("active"); $(`tab-${tab.dataset.tab}`).classList.add("active");
-}));
+  const QUEST_DEFS = [
+    { key: "kill", name: "몬스터 사냥", desc: "몬스터를 처치한다.", goal: 80, rewardGold: 600, rewardMoon: 30 },
+    { key: "stage", name: "스테이지 돌파", desc: "높은 스테이지에 도달한다.", goal: 25, rewardGold: 1000, rewardMoon: 80 },
+    { key: "summon", name: "장비 연구", desc: "장비를 소환한다.", goal: 20, rewardGold: 400, rewardMoon: 120 },
+    { key: "boss", name: "보스 토벌", desc: "보스를 처치한다.", goal: 5, rewardGold: 1500, rewardMoon: 160 },
+  ];
 
-$("manualAttackBtn").addEventListener("click", () => damageEnemy(0.82, "manual"));
-$("drawGearBtn").addEventListener("click", drawGear);
-$("saveBtn").addEventListener("click", () => save(true));
-$("exportBtn").addEventListener("click", exportSave);
-$("importBtn").addEventListener("click", importSave);
-$("confirmImportBtn").addEventListener("click", confirmImport);
-$("resetBtn").addEventListener("click", resetGame);
-els.autoSkillToggle.addEventListener("change", (event) => { state.autoSkill = event.target.checked; });
-els.bossToggleBtn.addEventListener("click", () => { if (state.stage < state.bestStage) { state.stage = state.bestStage; enemy = createEnemy(state.stage); addLog("최고 스테이지로 복귀했습니다."); renderAll(); } });
-window.addEventListener("beforeunload", () => save());
+  const defaultState = () => ({
+    gold: 120,
+    moon: 120,
+    level: 1,
+    exp: 0,
+    stage: 1,
+    bestStage: 1,
+    heroHp: 100,
+    enemyHp: 0,
+    bossTime: 30,
+    autoSkill: true,
+    autoBoss: true,
+    attackTimer: 0,
+    enemyAttackTimer: 0,
+    blessingCharges: 0,
+    reviving: 0,
+    kills: 0,
+    summons: 0,
+    bosses: 0,
+    totalGold: 0,
+    totalDamage: 0,
+    upgrades: { atk: 0, hp: 0, crit: 0, speed: 0, gold: 0, regen: 0 },
+    skills: {
+      slash: { level: 1, cooldown: 0 },
+      meteor: { level: 1, cooldown: 0 },
+      blessing: { level: 1, cooldown: 0 },
+    },
+    gear: {
+      weapon: { rarity: "C", level: 1, score: 1 },
+      cloak: { rarity: "C", level: 1, score: 1 },
+      relic: { rarity: "C", level: 1, score: 1 },
+    },
+    questsClaimed: {},
+    lastSave: Date.now(),
+  });
 
-applyOfflineRewards(); renderAll(); addLog("달토끼가 자동 사냥을 시작했습니다."); requestAnimationFrame(loop);
+  let state = loadState();
+  let enemy = makeEnemy(state.stage);
+  state.enemyHp = Math.min(state.enemyHp || enemy.maxHp, enemy.maxHp);
+  if (state.enemyHp <= 0) state.enemyHp = enemy.maxHp;
+  state.heroHp = Math.min(state.heroHp || stats().maxHp, stats().maxHp);
+
+  const els = {
+    stageText: $("#stageText"), zoneName: $("#zoneName"), bossTimer: $("#bossTimer"), bossTimeText: $("#bossTimeText"),
+    heroLevel: $("#heroLevel"), heroHpBar: $("#heroHpBar"), enemyHpBar: $("#enemyHpBar"), enemyName: $("#enemyName"), enemyType: $("#enemyType"), enemySprite: $("#enemySprite"),
+    goldText: $("#goldText"), moonText: $("#moonText"), powerText: $("#powerText"), expText: $("#expText"), expBar: $("#expBar"),
+    atkStat: $("#atkStat"), hpStat: $("#hpStat"), critStat: $("#critStat"), speedStat: $("#speedStat"), goldBonusStat: $("#goldBonusStat"), bestStageStat: $("#bestStageStat"),
+    heroBox: $("#heroBox"), enemyBox: $("#enemyBox"), damageLayer: $("#damageLayer"), sparkLayer: $("#sparkLayer"), combatLog: $("#combatLog"),
+    skillRow: $("#skillRow"), upgradeGrid: $("#upgradeGrid"), skillUpgradeGrid: $("#skillUpgradeGrid"), gearGrid: $("#gearGrid"), questGrid: $("#questGrid"), summonResult: $("#summonResult"),
+    btnAutoSkill: $("#btnAutoSkill"), btnAutoBoss: $("#btnAutoBoss"), offlinePanel: $("#offlinePanel"), offlineText: $("#offlineText"), toastStack: $("#toastStack"),
+    importDialog: $("#importDialog"), importText: $("#importText")
+  };
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return defaultState();
+      const parsed = JSON.parse(raw);
+      const base = defaultState();
+      const merged = deepMerge(base, parsed);
+      return merged;
+    } catch {
+      return defaultState();
+    }
+  }
+
+  function deepMerge(base, patch) {
+    for (const key of Object.keys(patch || {})) {
+      if (patch[key] && typeof patch[key] === "object" && !Array.isArray(patch[key])) {
+        base[key] = deepMerge(base[key] || {}, patch[key]);
+      } else {
+        base[key] = patch[key];
+      }
+    }
+    return base;
+  }
+
+  function save() {
+    state.lastSave = Date.now();
+    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+  }
+
+  function rarityData(key) {
+    return RARITIES.find((r) => r.key === key) || RARITIES[0];
+  }
+
+  function expNeed(level = state.level) {
+    return Math.floor(100 * Math.pow(1.22, level - 1));
+  }
+
+  function upgradeCost(def) {
+    const level = state.upgrades[def.key] || 0;
+    return Math.floor(def.base * Math.pow(def.scale, level));
+  }
+
+  function skillCost(def) {
+    const level = state.skills[def.key].level;
+    return Math.floor(def.costBase * Math.pow(def.costScale, level - 1));
+  }
+
+  function gearMultiplier(slotKey) {
+    const gear = state.gear[slotKey];
+    const rarity = rarityData(gear.rarity);
+    return rarity.mult * (1 + (gear.level - 1) * 0.22);
+  }
+
+  function stats() {
+    const weapon = gearMultiplier("weapon");
+    const cloak = gearMultiplier("cloak");
+    const relic = gearMultiplier("relic");
+    const atk = Math.floor((11 + state.level * 2.6 + state.upgrades.atk * 4.2) * (1 + weapon * 0.12 + relic * 0.035));
+    const maxHp = Math.floor((95 + state.level * 18 + state.upgrades.hp * 32) * (1 + cloak * 0.14 + relic * 0.035));
+    const critChance = clamp(0.05 + state.upgrades.crit * 0.006 + relic * 0.002, 0.05, 0.55);
+    const critDamage = 1.8 + state.upgrades.crit * 0.018 + weapon * 0.03;
+    const attacksPerSecond = clamp(0.62 + state.upgrades.speed * 0.014, 0.62, 2.25);
+    const goldBonus = state.upgrades.gold * 0.045 + relic * 0.025;
+    const regen = 0.7 + state.upgrades.regen * 1.25 + cloak * 0.22;
+    const power = Math.floor(atk * (1 + critChance * critDamage) * attacksPerSecond + maxHp * 0.32 + relic * 18);
+    return { atk, maxHp, critChance, critDamage, attacksPerSecond, goldBonus, regen, power };
+  }
+
+  function makeEnemy(stage) {
+    const isBoss = stage % 10 === 0;
+    const pool = isBoss ? BOSSES : ENEMIES;
+    const data = isBoss ? pool[Math.floor(stage / 10 - 1) % pool.length] : pool[(stage - 1) % pool.length];
+    const zone = ZONES[Math.floor((stage - 1) / 20) % ZONES.length];
+    const hp = Math.floor(54 * Math.pow(1.19, stage - 1) * (isBoss ? 7.2 : 1));
+    const atk = Math.floor(5.5 * Math.pow(1.13, stage - 1) * (isBoss ? 2.45 : 1));
+    return { ...data, stage, zone, isBoss, maxHp: hp, atk };
+  }
+
+  function resetEnemy(nextStage = state.stage) {
+    enemy = makeEnemy(nextStage);
+    state.stage = nextStage;
+    state.bestStage = Math.max(state.bestStage, state.stage);
+    state.enemyHp = enemy.maxHp;
+    state.bossTime = enemy.isBoss ? 30 : 0;
+    updateEnemyVisual();
+  }
+
+  function updateEnemyVisual() {
+    els.enemyName.textContent = enemy.name;
+    els.enemyType.textContent = enemy.isBoss ? "Boss" : "Normal";
+    els.enemySprite.src = enemy.img;
+    els.zoneName.textContent = enemy.zone;
+  }
+
+  function gainExp(amount) {
+    state.exp += amount;
+    while (state.exp >= expNeed()) {
+      state.exp -= expNeed();
+      state.level += 1;
+      state.heroHp = stats().maxHp;
+      log(`레벨 업! Lv.${state.level}`);
+      toast("레벨 업", `달빛 토끼가 Lv.${state.level} 이 되었다.`);
+      burstConfetti();
+    }
+  }
+
+  function addDamageNumber(text, xPercent, yPercent, className = "") {
+    const el = document.createElement("div");
+    el.className = `damage ${className}`;
+    el.textContent = text;
+    el.style.left = `${xPercent + (Math.random() * 8 - 4)}%`;
+    el.style.top = `${yPercent + (Math.random() * 8 - 4)}%`;
+    els.damageLayer.appendChild(el);
+    setTimeout(() => el.remove(), 850);
+  }
+
+  function addSlash() {
+    const el = document.createElement("div");
+    el.className = "slash";
+    el.style.left = "55%";
+    el.style.top = `${38 + Math.random() * 20}%`;
+    els.sparkLayer.appendChild(el);
+    setTimeout(() => el.remove(), 380);
+  }
+
+  function addSparks(count = 8, originX = 64, originY = 44, color = "#69e8ff") {
+    for (let i = 0; i < count; i++) {
+      const el = document.createElement("div");
+      el.className = "spark";
+      el.style.left = `${originX}%`;
+      el.style.top = `${originY}%`;
+      el.style.color = color;
+      el.style.background = color;
+      el.style.setProperty("--dx", `${Math.random() * 110 - 55}px`);
+      el.style.setProperty("--dy", `${Math.random() * 90 - 45}px`);
+      els.sparkLayer.appendChild(el);
+      setTimeout(() => el.remove(), 720);
+    }
+  }
+
+  function animateClass(el, className, duration = 260) {
+    el.classList.remove(className);
+    void el.offsetWidth;
+    el.classList.add(className);
+    setTimeout(() => el.classList.remove(className), duration);
+  }
+
+  function attack(multiplier = 1, source = "basic") {
+    if (state.reviving > 0) return;
+    const s = stats();
+    let damage = s.atk * multiplier * (0.88 + Math.random() * 0.24);
+    if (state.blessingCharges > 0 && source === "basic") {
+      damage *= 2.25;
+      state.blessingCharges -= 1;
+      addSparks(14, 36, 45, "#ffd45e");
+    }
+    const crit = Math.random() < s.critChance;
+    if (crit) damage *= s.critDamage;
+    damage = Math.max(1, Math.floor(damage));
+
+    state.enemyHp -= damage;
+    state.totalDamage += damage;
+    animateClass(els.heroBox, source === "basic" ? "attack" : "cast", 300);
+    animateClass(els.enemyBox, "hit", 180);
+    addDamageNumber(`${crit ? "CRIT " : ""}${fmt(damage)}`, 69, 36, crit ? "crit" : "");
+    addSlash();
+    addSparks(crit ? 16 : 8, 68, 45, crit ? "#ffd45e" : "#69e8ff");
+
+    if (state.enemyHp <= 0) killEnemy();
+  }
+
+  function enemyAttack(dt) {
+    if (state.reviving > 0) return;
+    state.enemyAttackTimer += dt;
+    const interval = enemy.isBoss ? 1.35 : 1.8;
+    if (state.enemyAttackTimer < interval) return;
+    state.enemyAttackTimer = 0;
+    const incoming = Math.max(1, Math.floor(enemy.atk * (0.8 + Math.random() * 0.35)));
+    state.heroHp -= incoming;
+    addDamageNumber(`-${fmt(incoming)}`, 28, 40, "");
+    animateClass(els.heroBox, "hit", 200);
+    if (state.heroHp <= 0) {
+      state.heroHp = 0;
+      state.reviving = 3.5;
+      log("토끼가 쓰러졌다. 잠시 후 부활한다.");
+    }
+  }
+
+  function killEnemy() {
+    const s = stats();
+    const gold = Math.floor((20 + enemy.stage * 8 + Math.pow(enemy.stage, 1.35)) * (enemy.isBoss ? 5 : 1) * (1 + s.goldBonus));
+    const exp = Math.floor((12 + enemy.stage * 2.5) * (enemy.isBoss ? 4.5 : 1));
+    const moon = enemy.isBoss ? 35 + Math.floor(enemy.stage * 1.8) : (Math.random() < 0.08 ? 3 : 0);
+    state.gold += gold;
+    state.moon += moon;
+    state.totalGold += gold;
+    state.kills += 1;
+    if (enemy.isBoss) state.bosses += 1;
+    gainExp(exp);
+    state.heroHp = Math.min(stats().maxHp, state.heroHp + stats().maxHp * 0.09);
+    log(`${enemy.name} 처치 · +${fmt(gold)} 골드${moon ? ` · +${fmt(moon)} 월석` : ""}`);
+
+    if (enemy.isBoss) {
+      toast("보스 토벌", `${enemy.name} 처치! 월석 +${fmt(moon)}`);
+      burstConfetti();
+    }
+
+    const nextStage = enemy.isBoss || state.autoBoss || (state.stage + 1) % 10 !== 0 ? state.stage + 1 : state.stage;
+    resetEnemy(nextStage);
+  }
+
+  function failBoss() {
+    toast("보스 실패", "시간 초과! 이전 스테이지에서 더 성장하자.");
+    log("보스 제한 시간이 끝났다.");
+    resetEnemy(Math.max(1, state.stage - 1));
+  }
+
+  function useSkill(key, manual = false) {
+    const def = SKILL_DEFS.find((s) => s.key === key);
+    const skill = state.skills[key];
+    if (!def || !skill || skill.cooldown > 0 || state.reviving > 0) return false;
+    const s = stats();
+    if (key === "slash") {
+      attack(def.base + skill.level * 0.45, "skill");
+      addSparks(18, 66, 39, "#ff72c7");
+    } else if (key === "meteor") {
+      attack(def.base + skill.level * 0.8, "skill");
+      setTimeout(() => attack(1.65 + skill.level * 0.18, "skill"), 170);
+      addSparks(30, 66, 31, "#ffd45e");
+    } else if (key === "blessing") {
+      const heal = Math.floor(s.maxHp * (0.22 + skill.level * 0.018));
+      state.heroHp = Math.min(s.maxHp, state.heroHp + heal);
+      state.blessingCharges += 2;
+      addDamageNumber(`+${fmt(heal)}`, 30, 36, "heal");
+      addSparks(24, 32, 45, "#65ffa5");
+      animateClass(els.heroBox, "cast", 450);
+    }
+    skill.cooldown = Math.max(2.5, def.cd * (1 - Math.min(0.35, skill.level * 0.012)));
+    if (manual) log(`${def.name} 사용!`);
+    return true;
+  }
+
+  function buyUpgrade(key) {
+    const def = UPGRADE_DEFS.find((u) => u.key === key);
+    const cost = upgradeCost(def);
+    if (state.gold < cost) return toast("골드 부족", `${def.name} 강화에는 ${fmt(cost)} 골드가 필요하다.`);
+    state.gold -= cost;
+    state.upgrades[key] += 1;
+    if (key === "hp" || key === "regen") state.heroHp = Math.min(stats().maxHp, state.heroHp + stats().maxHp * 0.18);
+    log(`${def.name} Lv.${state.upgrades[key]}`);
+    renderAll();
+  }
+
+  function buySkill(key) {
+    const def = SKILL_DEFS.find((s) => s.key === key);
+    const cost = skillCost(def);
+    if (state.gold < cost) return toast("골드 부족", `${def.name} 강화에는 ${fmt(cost)} 골드가 필요하다.`);
+    state.gold -= cost;
+    state.skills[key].level += 1;
+    log(`${def.name} Lv.${state.skills[key].level}`);
+    renderAll();
+  }
+
+  function rollRarity() {
+    const r = Math.random();
+    let acc = 0;
+    for (const rarity of RARITIES) {
+      acc += rarity.chance;
+      if (r <= acc) return rarity;
+    }
+    return RARITIES[0];
+  }
+
+  function summon(count) {
+    const cost = count === 10 ? 450 : 50;
+    if (state.moon < cost) return toast("월석 부족", `${fmt(cost)} 월석이 필요하다.`);
+    state.moon -= cost;
+    const results = [];
+    for (let i = 0; i < count; i++) {
+      const slot = GEAR_SLOTS[Math.floor(Math.random() * GEAR_SLOTS.length)];
+      const rarity = rollRarity();
+      const score = rarity.mult * 100 + Math.random() * 20;
+      const current = state.gear[slot.key];
+      let action = "분해";
+      const currentScore = rarityData(current.rarity).mult * 100 + current.level * 8;
+      if (score > currentScore) {
+        state.gear[slot.key] = { rarity: rarity.key, level: Math.max(1, current.level), score };
+        action = "장착";
+      } else {
+        current.level += rarity.key === current.rarity ? 2 : 1;
+      }
+      state.summons += 1;
+      results.push({ slot, rarity, action });
+    }
+    renderSummonResults(results);
+    renderAll();
+    if (results.some((r) => r.rarity.key === "S" || r.rarity.key === "SS")) burstConfetti();
+  }
+
+  function renderSummonResults(results) {
+    els.summonResult.innerHTML = "";
+    const recent = results.slice(-10).reverse();
+    for (const item of recent) {
+      const div = document.createElement("div");
+      div.className = "result-chip";
+      div.innerHTML = `<span class="rarity ${item.rarity.color}">${item.rarity.name}</span><strong>${item.slot.name}</strong><small>${item.action}</small>`;
+      els.summonResult.appendChild(div);
+    }
+  }
+
+  function claimQuest(key) {
+    const q = QUEST_DEFS.find((item) => item.key === key);
+    const progress = questProgress(q);
+    const tier = state.questsClaimed[key] || 0;
+    const goal = q.goal * (tier + 1);
+    if (progress < goal) return;
+    state.gold += q.rewardGold * (tier + 1);
+    state.moon += q.rewardMoon * (tier + 1);
+    state.questsClaimed[key] = tier + 1;
+    toast("임무 완료", `${q.name} 보상을 받았다.`);
+    burstConfetti();
+    renderAll();
+  }
+
+  function questProgress(q) {
+    if (q.key === "kill") return state.kills;
+    if (q.key === "stage") return state.bestStage;
+    if (q.key === "summon") return state.summons;
+    if (q.key === "boss") return state.bosses;
+    return 0;
+  }
+
+  function renderAll() {
+    const s = stats();
+    els.stageText.textContent = state.stage;
+    els.heroLevel.textContent = state.level;
+    els.goldText.textContent = fmt(state.gold);
+    els.moonText.textContent = fmt(state.moon);
+    els.powerText.textContent = fmt(s.power);
+    els.atkStat.textContent = fmt(s.atk);
+    els.hpStat.textContent = fmt(s.maxHp);
+    els.critStat.textContent = `${Math.round(s.critChance * 100)}%`;
+    els.speedStat.textContent = `${s.attacksPerSecond.toFixed(2)}/s`;
+    els.goldBonusStat.textContent = `${Math.round(s.goldBonus * 100)}%`;
+    els.bestStageStat.textContent = state.bestStage;
+    els.heroHpBar.style.width = `${clamp(state.heroHp / s.maxHp, 0, 1) * 100}%`;
+    els.enemyHpBar.style.width = `${clamp(state.enemyHp / enemy.maxHp, 0, 1) * 100}%`;
+    els.expText.textContent = `${fmt(state.exp)} / ${fmt(expNeed())}`;
+    els.expBar.style.width = `${clamp(state.exp / expNeed(), 0, 1) * 100}%`;
+    els.btnAutoSkill.setAttribute("aria-pressed", String(state.autoSkill));
+    els.btnAutoSkill.textContent = `스킬 자동 ${state.autoSkill ? "ON" : "OFF"}`;
+    els.btnAutoBoss.setAttribute("aria-pressed", String(state.autoBoss));
+    els.btnAutoBoss.textContent = `보스 자동 도전 ${state.autoBoss ? "ON" : "OFF"}`;
+    els.bossTimer.hidden = !enemy.isBoss;
+    els.bossTimeText.textContent = `${Math.max(0, state.bossTime).toFixed(1)}s`;
+    updateEnemyVisual();
+    renderSkillButtons();
+    renderUpgrades();
+    renderSkillUpgrades();
+    renderGear();
+    renderQuests();
+  }
+
+  function renderSkillButtons() {
+    els.skillRow.innerHTML = "";
+    for (const def of SKILL_DEFS) {
+      const skill = state.skills[def.key];
+      const btn = document.createElement("button");
+      btn.className = `skill-button ${skill.cooldown <= 0 ? "ready" : ""}`;
+      btn.innerHTML = `<strong>${def.icon} ${def.name} <small>Lv.${skill.level}</small></strong><small>${skill.cooldown > 0 ? `${skill.cooldown.toFixed(1)}초` : "사용 가능"}</small><span class="cooldown"></span>`;
+      btn.querySelector(".cooldown").style.height = `${clamp(skill.cooldown / def.cd, 0, 1) * 100}%`;
+      btn.addEventListener("click", () => { useSkill(def.key, true); renderAll(); });
+      els.skillRow.appendChild(btn);
+    }
+  }
+
+  function renderUpgrades() {
+    els.upgradeGrid.innerHTML = "";
+    for (const def of UPGRADE_DEFS) {
+      const level = state.upgrades[def.key];
+      const cost = upgradeCost(def);
+      const card = document.createElement("article");
+      card.className = "upgrade-card";
+      card.innerHTML = `
+        <span class="level-pill">${def.icon} Lv.${level}</span>
+        <h3>${def.name}</h3>
+        <p>${def.desc}</p>
+        <div class="cost"><small>${fmt(cost)} 골드</small><button ${state.gold < cost ? "disabled" : ""}>강화</button></div>`;
+      card.querySelector("button").addEventListener("click", () => buyUpgrade(def.key));
+      els.upgradeGrid.appendChild(card);
+    }
+  }
+
+  function renderSkillUpgrades() {
+    els.skillUpgradeGrid.innerHTML = "";
+    for (const def of SKILL_DEFS) {
+      const level = state.skills[def.key].level;
+      const cost = skillCost(def);
+      const card = document.createElement("article");
+      card.className = "skill-card";
+      card.innerHTML = `
+        <span class="level-pill">${def.icon} Lv.${level}</span>
+        <h3>${def.name}</h3>
+        <p>${def.desc}<br>강화할수록 피해량/효율이 오른다.</p>
+        <div class="cost"><small>${fmt(cost)} 골드</small><button ${state.gold < cost ? "disabled" : ""}>스킬 강화</button></div>`;
+      card.querySelector("button").addEventListener("click", () => buySkill(def.key));
+      els.skillUpgradeGrid.appendChild(card);
+    }
+  }
+
+  function renderGear() {
+    els.gearGrid.innerHTML = "";
+    for (const slot of GEAR_SLOTS) {
+      const gear = state.gear[slot.key];
+      const rarity = rarityData(gear.rarity);
+      const bonus = Math.round(gearMultiplier(slot.key) * 12);
+      const card = document.createElement("article");
+      card.className = "gear-card";
+      card.innerHTML = `
+        <img src="${slot.img}" alt="" />
+        <h3>${slot.name}</h3>
+        <span class="rarity ${rarity.color}">${rarity.name}</span>
+        <p>Lv.${gear.level} · ${slot.stat} +${bonus}%</p>`;
+      els.gearGrid.appendChild(card);
+    }
+  }
+
+  function renderQuests() {
+    els.questGrid.innerHTML = "";
+    for (const q of QUEST_DEFS) {
+      const tier = state.questsClaimed[q.key] || 0;
+      const goal = q.goal * (tier + 1);
+      const progress = questProgress(q);
+      const done = progress >= goal;
+      const card = document.createElement("article");
+      card.className = "quest-card";
+      card.innerHTML = `
+        <span class="level-pill">반복 임무 ${tier + 1}</span>
+        <h3>${q.name}</h3>
+        <p>${q.desc}</p>
+        <div class="bar"><span style="width:${clamp(progress / goal, 0, 1) * 100}%"></span></div>
+        <p>${fmt(progress)} / ${fmt(goal)}</p>
+        <div class="cost"><small>보상 ${fmt(q.rewardGold * (tier + 1))} 골드 · ${fmt(q.rewardMoon * (tier + 1))} 월석</small><button ${done ? "" : "disabled"}>받기</button></div>`;
+      card.querySelector("button").addEventListener("click", () => claimQuest(q.key));
+      els.questGrid.appendChild(card);
+    }
+  }
+
+  function log(message) {
+    const p = document.createElement("p");
+    p.textContent = message;
+    els.combatLog.prepend(p);
+    while (els.combatLog.children.length > 7) els.combatLog.lastElementChild.remove();
+  }
+
+  function toast(title, message) {
+    const div = document.createElement("div");
+    div.className = "toast";
+    div.innerHTML = `<strong>${title}</strong><br><span>${message}</span>`;
+    els.toastStack.appendChild(div);
+    setTimeout(() => div.remove(), 3200);
+  }
+
+  function burstConfetti() {
+    if (typeof window.confetti !== "function") return;
+    window.confetti({ particleCount: 80, spread: 65, origin: { y: 0.68 } });
+  }
+
+  function applyOfflineReward() {
+    const elapsed = Date.now() - (state.lastSave || Date.now());
+    if (elapsed < 1000 * 60 * 2) return;
+    const capped = Math.min(elapsed, MAX_OFFLINE_MS);
+    const hours = capped / 3600000;
+    const s = stats();
+    const estimatedKills = Math.floor(hours * 180 * Math.max(1, s.power / Math.max(70, enemy.maxHp)));
+    const gold = Math.floor(estimatedKills * (12 + state.bestStage * 6) * (1 + s.goldBonus));
+    const moon = Math.floor(hours * 12 + estimatedKills / 90);
+    const exp = Math.floor(estimatedKills * (4 + state.bestStage * 0.2));
+    els.offlinePanel.hidden = false;
+    els.offlineText.textContent = `${Math.floor(capped / 60000)}분 동안 골드 ${fmt(gold)}, 월석 ${fmt(moon)}, 경험치 ${fmt(exp)} 획득 가능`;
+    $("#btnClaimOffline").onclick = () => {
+      state.gold += gold;
+      state.moon += moon;
+      gainExp(exp);
+      els.offlinePanel.hidden = true;
+      save();
+      renderAll();
+      toast("오프라인 보상", "보상을 받았다.");
+    };
+  }
+
+  function gameLoop(now) {
+    const dt = Math.min(0.08, (now - lastTime) / 1000 || 0);
+    lastTime = now;
+    const s = stats();
+
+    if (state.reviving > 0) {
+      state.reviving -= dt;
+      if (state.reviving <= 0) {
+        state.heroHp = s.maxHp;
+        state.reviving = 0;
+        log("토끼 부활! 다시 전투 시작.");
+      }
+    } else {
+      state.heroHp = Math.min(s.maxHp, state.heroHp + s.regen * dt);
+      state.attackTimer += dt;
+      const attackInterval = 1 / s.attacksPerSecond;
+      if (state.attackTimer >= attackInterval) {
+        state.attackTimer -= attackInterval;
+        attack(1, "basic");
+      }
+      enemyAttack(dt);
+      if (enemy.isBoss) {
+        state.bossTime -= dt;
+        if (state.bossTime <= 0) failBoss();
+      }
+      if (state.autoSkill) {
+        for (const def of SKILL_DEFS) {
+          if (state.skills[def.key].cooldown <= 0) {
+            useSkill(def.key, false);
+            break;
+          }
+        }
+      }
+    }
+
+    for (const def of SKILL_DEFS) {
+      const skill = state.skills[def.key];
+      skill.cooldown = Math.max(0, skill.cooldown - dt);
+    }
+
+    if (now - lastRender > 140) {
+      renderAll();
+      lastRender = now;
+    }
+    if (now - lastAutoSave > 7000) {
+      save();
+      lastAutoSave = now;
+    }
+    requestAnimationFrame(gameLoop);
+  }
+
+  function exportSave() {
+    save();
+    const code = btoa(unescape(encodeURIComponent(JSON.stringify(state))));
+    navigator.clipboard?.writeText(code).then(
+      () => toast("복사 완료", "세이브 코드가 클립보드에 복사됐다."),
+      () => prompt("세이브 코드", code)
+    );
+  }
+
+  function importSave() {
+    els.importDialog.showModal();
+  }
+
+  function applyImport(event) {
+    event.preventDefault();
+    try {
+      const text = els.importText.value.trim();
+      const parsed = JSON.parse(decodeURIComponent(escape(atob(text))));
+      state = deepMerge(defaultState(), parsed);
+      enemy = makeEnemy(state.stage);
+      state.enemyHp = Math.min(state.enemyHp || enemy.maxHp, enemy.maxHp);
+      save();
+      els.importDialog.close();
+      renderAll();
+      toast("가져오기 완료", "세이브를 적용했다.");
+    } catch {
+      toast("가져오기 실패", "세이브 코드 형식이 맞지 않는다.");
+    }
+  }
+
+  function resetGame() {
+    if (!confirm("정말 초기화할까? 현재 저장 데이터가 삭제된다.")) return;
+    localStorage.removeItem(SAVE_KEY);
+    state = defaultState();
+    resetEnemy(1);
+    renderAll();
+    toast("초기화 완료", "새로운 달빛 여정을 시작한다.");
+  }
+
+  function bindEvents() {
+    $("#btnAttack").addEventListener("click", () => { attack(1.2, "basic"); renderAll(); });
+    $("#btnAutoSkill").addEventListener("click", () => { state.autoSkill = !state.autoSkill; renderAll(); });
+    $("#btnAutoBoss").addEventListener("click", () => { state.autoBoss = !state.autoBoss; renderAll(); });
+    $("#btnSave").addEventListener("click", () => { save(); toast("저장 완료", "브라우저에 저장했다."); });
+    $("#btnHardSave").addEventListener("click", () => { save(); toast("저장 완료", "브라우저에 저장했다."); });
+    $("#btnExport").addEventListener("click", exportSave);
+    $("#btnImport").addEventListener("click", importSave);
+    $("#btnApplyImport").addEventListener("click", applyImport);
+    $("#btnReset").addEventListener("click", resetGame);
+    $("#btnSummon1").addEventListener("click", () => summon(1));
+    $("#btnSummon10").addEventListener("click", () => summon(10));
+    $("#tabNav").addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-tab]");
+      if (!button) return;
+      document.querySelectorAll(".tab-nav button").forEach((b) => b.classList.toggle("active", b === button));
+      document.querySelectorAll(".tab-page").forEach((page) => page.classList.toggle("active", page.id === `tab-${button.dataset.tab}`));
+    });
+    window.addEventListener("beforeunload", save);
+  }
+
+  function createAmbientStars() {
+    const stars = document.querySelector(".stars");
+    for (let i = 0; i < 38; i++) {
+      const dot = document.createElement("i");
+      dot.style.left = `${Math.random() * 100}%`;
+      dot.style.top = `${Math.random() * 100}%`;
+      dot.style.animationDelay = `${Math.random() * 5}s`;
+      stars.appendChild(dot);
+    }
+  }
+
+  function init() {
+    createAmbientStars();
+    bindEvents();
+    updateEnemyVisual();
+    applyOfflineReward();
+    renderAll();
+    log("달빛 토끼단 출격 준비 완료.");
+    requestAnimationFrame(gameLoop);
+  }
+
+  let lastTime = performance.now();
+  let lastRender = 0;
+  let lastAutoSave = performance.now();
+  init();
+})();
