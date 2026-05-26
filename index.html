@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>초로미 야영지 - 방치형 게임</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="app">
+    <header class="hero">
+      <div>
+        <p class="eyebrow">GitHub Pages Idle Game</p>
+        <h1>초로미 야영지</h1>
+        <p class="subtitle">자원을 모으고, 일꾼을 고용하고, 야영지를 키우는 작은 웹 방치형 게임</p>
+      </div>
+      <div class="save-box">
+        <span id="saveStatus">저장 대기중</span>
+        <button id="saveBtn" class="ghost">수동 저장</button>
+        <button id="resetBtn" class="danger">초기화</button>
+      </div>
+    </header>
+
+    <section class="panel resources" id="resources"></section>
+
+    <section class="grid two">
+      <section class="panel">
+        <h2>직접 행동</h2>
+        <div class="actions">
+          <button data-action="gatherWood">나무 베기</button>
+          <button data-action="gatherStone">돌 캐기</button>
+          <button data-action="gatherFood">식량 줍기</button>
+        </div>
+        <p class="hint">도구 업그레이드와 모닥불이 직접 획득량을 올려줘.</p>
+      </section>
+
+      <section class="panel">
+        <h2>탐사</h2>
+        <p class="hint">식량 30, 나무 30을 써서 탐사를 보내고 코인과 광석을 얻어.</p>
+        <button id="expeditionBtn">탐사 보내기</button>
+        <p id="expeditionTimer" class="timer"></p>
+      </section>
+    </section>
+
+    <section class="grid three">
+      <section class="panel">
+        <h2>건물</h2>
+        <div id="buildings" class="stack"></div>
+      </section>
+
+      <section class="panel">
+        <h2>일꾼</h2>
+        <div id="workers" class="stack"></div>
+      </section>
+
+      <section class="panel">
+        <h2>업그레이드</h2>
+        <div id="upgrades" class="stack"></div>
+      </section>
+    </section>
+
+    <section class="panel log-panel">
+      <h2>야영지 기록</h2>
+      <ul id="log"></ul>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <script src="game.js"></script>
+</body>
+</html>
